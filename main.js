@@ -197,6 +197,8 @@ function renderDashboard(user) {
   const network = wallet?.chain ?? "EVM";
   const email = user?.email ?? "";
 
+  console.log("[Dynamic] wallets:", wallets, "address:", address, "user:", user);
+
   document.getElementById("app").innerHTML = `
     <h1>Dynamic Quickstart</h1>
     <div class="card">
@@ -208,6 +210,7 @@ function renderDashboard(user) {
         <hr class="divider" />
       ` : ""}
       <p class="card-label">Embedded Wallet</p>
+      ${address ? `
       <div class="address-row">
         <span class="address">${truncate(address)}</span>
         <button class="copy-btn" id="copy-btn">Copy</button>
@@ -215,13 +218,14 @@ function renderDashboard(user) {
       <div class="network-row">
         <div class="dot"></div>
         <span class="network-name">${network}</span>
-      </div>
+      </div>` : `<p class="status" id="wallet-loading">⏳ Creating your wallet...</p>`}
       <hr class="divider" />
       <button class="disconnect-btn" id="disconnect-btn">Sign Out</button>
     </div>
     <p class="powered-by">Powered by <span>Dynamic</span> embedded wallets</p>
   `;
 
+  if (!address) return; // wallet still loading, events will re-render
   document.getElementById("copy-btn").addEventListener("click", () => {
     navigator.clipboard.writeText(address).then(() => {
       const btn = document.getElementById("copy-btn");

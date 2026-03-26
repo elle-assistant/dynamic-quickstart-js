@@ -1,127 +1,148 @@
 # Dynamic JS SDK Quickstart — Agent Evaluation Findings
 
 **Evaluator:** Elle (AI coding agent)  
-**Date:** 2026-03-25  
+**Date:** 2026-03-25 to 2026-03-26  
 **Goal:** Evaluate how well the agent-friendly quickstart docs support LLM/AI coding agents with minimal human intervention.  
-**SDK Versions:** `@dynamic-labs-sdk/client`, `@dynamic-labs-sdk/evm` (latest at time of eval)  
-**Config:** EVM, Full extension, npm, Vite, vanilla JS
+**SDK:** `@dynamic-labs-sdk/client`, `@dynamic-labs-sdk/evm`, `@dynamic-labs-sdk/evm/waas`  
+**Config:** EVM embedded wallet (WaaS), email OTP auth, npm, Vite, vanilla JS
 
 ---
 
 ## Result
 
-App scaffolded and deployed successfully **after source-diving the SDK** to discover undocumented APIs. An agent following only the quickstart docs would be blocked at the post-auth step with no recovery path.
+A working embedded wallet app was produced, but required **multiple human intervention loops**, **source-diving `node_modules`** for correct APIs, and **iterative trial-and-error** to resolve undocumented behaviors. An agent following only the quickstart docs would be blocked at every step past installation.
 
 ---
 
 ## Observations
 
-### 🔴 OBS-01 — `client.on()` does not exist — the quickstart implies an API that isn't there
-**What happened:** The quickstart ends with `createDynamicClient()` + `addEvmExtension(client)` and says nothing about listening for events. The most natural assumption for an agent is that the client object has an `.on()` method (EventEmitter-style). It doesn't. This caused a runtime crash:
-
+### 🔴 OBS-01 — `client.on()` does not exist — runtime crash on first attempt
+**What happened:** The most natural assumption for an agent is that the returned client object has an `.on()` method (EventEmitter-style). It doesn't. The app crashes immediately:
 ```
 Uncaught TypeError: client.on is not a function
 ```
+**Correct API:** Standalone imported functions — `onEvent({ event, listener }, client)` from `@dynamic-labs-sdk/client`.  
+**Impact:** Hard blocker. Any agent building post-auth UI hits this crash.  
+**Fix:** Add `onEvent` example to the quickstart, explicitly note that `client.on()` does not exist.
 
-**What the correct API actually is:** Standalone imported functions from `@dynamic-labs-sdk/client`:
+---
+
+### 🔴 OBS-02 — No post-auth patterns documented in the quickstart
+**What happened:** The quickstart ends after client creation + `addEvmExtension()`. There is zero documentation on:
+- How to listen for auth state changes
+- How to open the auth modal / trigger login
+- How to check if a user is already authenticated on page load
+- How to log out
+- What the user/wallet object looks like after connection
+
+**Impact:** Hard blocker. The quickstart teaches how to install the SDK, not how to use it.  
+**Fix:** Add a "What to do after connecting" section with working vanilla JS examples.
+
+---
+
+### 🔴 OBS-03 — Build tool requirement absent from prerequisites
+**What happened:** Prerequisites state "a JavaScript-compatible environment." The SDK uses ES modules and cannot run without a bundler. Opening `index.html` directly in a browser produces no output and no error.  
+**Impact:** Silent failure for any agent scaffolding a plain HTML file.  
+**Fix:** Add "requires a module bundler (e.g. Vite)" to prerequisites. Provide a scaffold command.
+
+---
+
+### 🔴 OBS-10 — No built-in modal in vanilla JS — undisclosed major complexity
+**What happened:** For external wallets, the React SDK provides `<DynamicWidget />` which handles the entire connect flow. In vanilla JS, there is **no equivalent built-in modal**. An agent must:
+1. Call `getAvailableWalletProvidersData()` to list wallet options
+2. Build a custom wallet picker UI from scratch
+3. Call `connectWithWalletProvider()` per wallet
+4. Call `verifyWalletAccount()` to authenticate
+
+None of this is mentioned in the quickstart. The difference between React and vanilla JS is not called out anywhere.  
+**Impact:** Hard blocker for anyone building a connect flow without realizing they need to build the entire UI themselves.  
+**Fix:** Add a prominent callout: "Unlike the React SDK, vanilla JS has no built-in modal. You must build your own wallet picker UI."
+
+---
+
+### 🔴 OBS-12 — `verifyOTP` parameter name mismatch between docs and types
+**What happened:** The docs example shows `verifyOTP({ otpVerification, otp })`. The actual function signature requires `verificationToken`, not `otp`:
+```ts
+type VerifyOTPParams = {
+  otpVerification: OTPVerification;
+  verificationToken: string; // ← actual field name
+};
+```
+Calling with `otp` results in:
+```
+request/body must have required property 'verificationToken'
+```
+**Impact:** Hard blocker — the code example in docs produces a runtime API error.  
+**Fix:** Update docs example to use `verificationToken`. This is a direct docs bug.
+
+---
+
+### 🔴 OBS-13 — Embedded wallet address is unavailable immediately after auth
+**What happened:** After a successful `verifyOTP()` call, `getWalletAccounts()` returns an empty array. The embedded wallet is created asynchronously post-authentication. There is no documentation that:
+- Wallet creation is async
+- You must listen for `walletAccountsChanged` event to know when the address is ready
+- `userChanged` fires before the wallet is ready
+
+**Impact:** Hard blocker — an agent renders the dashboard immediately after auth and shows an empty/broken address field with no explanation.  
+**Fix:** Document that embedded wallet creation is async. Add example:
 ```js
-import { onEvent, offEvent, isSignedIn, logout, getWalletAccounts } from "@dynamic-labs-sdk/client";
-
-onEvent({ event: "userChanged", listener: ({ user }) => { ... } }, client);
+onEvent({ event: "walletAccountsChanged", listener: ({ walletAccounts }) => {
+  // wallet is now ready, re-render
+}}, client);
 ```
 
-**Impact:** 🚨 Hard blocker. Any agent building post-auth UI will hit this crash. There is no way to build a working app from the quickstart alone.
-
-**Recommendation:** Add a "Reacting to auth state" section with a working vanilla JS example using `onEvent`.
-
 ---
 
-### 🔴 OBS-02 — No post-auth patterns documented anywhere in the quickstart
-**What happened:** The quickstart ends at SDK initialization. There is no documentation on:
-- How to listen for auth state changes → `onEvent({ event: "userChanged", listener })`
-- How to open the connect modal → `client.ui.auth.show()`  *(still unconfirmed — had to guess)*
-- How to check if a user is already authenticated on load → `isSignedIn(client)`
-- How to log out → `logout(client)`
-- What the user/wallet object looks like → `{ address: string, chain: string, id: string, ... }`
-
-All of these required reading TypeScript declaration files inside `node_modules` to discover.
-
-**Impact:** 🚨 Hard blocker. The quickstart teaches you how to install the SDK but not how to use it.
-
-**Recommendation:** Add a minimal but complete "What to do after connecting" section covering at minimum: auth state listener, modal trigger, check on load, and logout.
-
----
-
-### 🔴 OBS-03 — Build tool requirement completely absent from prerequisites
-**What happened:** Prerequisites state "a JavaScript-compatible environment." The SDK uses ES modules and cannot run without a bundler. Opening `index.html` directly in a browser produces no output and no error. Vite was chosen by the agent independently.
-
-**Impact:** Silent failure for any agent or developer who scaffolds a plain HTML file first (which is the natural interpretation of "vanilla JS app").
-
-**Recommendation:** Add "a module bundler such as Vite" to the prerequisites. Consider providing a one-line scaffold command: `npm create vite@latest my-app -- --template vanilla`.
-
----
-
-### 🟡 OBS-04 — `VITE_` env var prefix requirement not mentioned
-**What happened:** Vite only exposes environment variables prefixed with `VITE_` to the browser bundle. The docs say nothing about this. An agent using a different bundler (Webpack: `REACT_APP_`, etc.) would hit the same issue with a different prefix.
-
-**Impact:** Blank app or missing env var error with no guidance.
-
-**Recommendation:** Add a note that env var naming conventions depend on the bundler, with `VITE_DYNAMIC_ENV_ID` as the Vite-specific example.
+### 🟡 OBS-04 — `VITE_` env var prefix not mentioned
+**What happened:** Vite only exposes env vars prefixed with `VITE_` to the browser. Not mentioned in docs.  
+**Fix:** Add bundler-specific env var note with `VITE_DYNAMIC_ENV_ID` as the Vite example.
 
 ---
 
 ### 🟡 OBS-05 — No "start here" chain recommendation
-**What happened:** 7 chains listed with equal weight. EVM is the correct default for most developers but the docs don't indicate this.
-
-**Impact:** Agents must ask the user (adding friction) or make an arbitrary choice.
-
-**Recommendation:** Add a callout: "New to Dynamic? Start with EVM — it's the most widely supported chain."
+**What happened:** 7 chains listed equally. EVM is the obvious default but docs don't say so.  
+**Fix:** Add a "New to Dynamic? Start with EVM" callout.
 
 ---
 
 ### 🟡 OBS-06 — No package manager recommendation
-**What happened:** npm, yarn, pnpm, and bun listed equally with no guidance.
-
-**Impact:** Minor friction — agent must ask user or guess.
-
-**Recommendation:** Recommend npm as the default with a note that any package manager works.
+**What happened:** npm/yarn/pnpm/bun listed equally with no guidance.  
+**Fix:** Recommend npm as default.
 
 ---
 
 ### 🟡 OBS-07 — Extension timing ambiguity
-**What happened:** Docs say "extensions must be added after creating the client" but don't clarify whether they need to be added before any UI renders, before `initializeClient()`, or asynchronously.
-
-**Impact:** An agent following docs precisely might add extensions after some async operation and hit race conditions.
-
-**Recommendation:** Clarify: "Call `addEvmExtension(client)` immediately after `createDynamicClient()`, before any other SDK calls."
+**What happened:** "Extensions must be added after creating the client" — but no clarity on whether before/after async init.  
+**Fix:** Clarify: "Call immediately after `createDynamicClient()`, before any other SDK calls."
 
 ---
 
-### 🟠 OBS-08 — 9 high-severity npm audit warnings on install, no acknowledged fix
-**What happened:** All stem from `axios` in nested `@dynamic-labs-wallet/*` dependencies. `npm audit fix` cannot resolve them.
-
-**Impact:** Security-conscious developers stop here. No guidance in docs.
-
-**Recommendation:** Add a known issues note: "These warnings are in internal embedded-wallet dependencies and are not exploitable in browser contexts. They are tracked internally."
+### 🟡 OBS-11 — `onEvent` docs exist but are not linked from the quickstart
+**What happened:** An "Events" section with `onEvent`/`offEvent` docs exists in the sidebar — but the quickstart has no link or mention of it. An agent following only the quickstart has no way to discover it.  
+**Fix:** Link to the Events section from the quickstart. Ideally include a minimal `onEvent` example inline.
 
 ---
 
-### 🟠 OBS-09 — 916 kB JS bundle flagged by Vite as oversized
-**What happened:** Vite flags bundles over 500 kB. The full EVM extension produces a ~917 kB chunk.
+### 🟠 OBS-08 — 9 high-severity npm audit warnings, no acknowledged fix
+**What happened:** All from `axios` in nested `@dynamic-labs-wallet/*` dependencies. `npm audit fix` cannot resolve them.  
+**Fix:** Acknowledge in docs that these exist, are non-exploitable in browser contexts, and are tracked.
 
-**Impact:** Agents optimizing for performance may try unnecessary code-splitting or switch extensions unnecessarily.
+---
 
-**Recommendation:** Note expected bundle size in the quickstart. Mention `addWaasEvmExtension` as a lighter alternative for embedded-wallet-only use cases.
+### 🟠 OBS-09 — 916 kB JS bundle flagged by Vite
+**What happened:** Vite flags anything over 500 kB. Full EVM extension ~917 kB.  
+**Fix:** Document expected bundle size. Note that `addWaasEvmExtension` produces a smaller bundle for embedded-only use cases.
 
 ---
 
 ## What Worked Well
 
-- The agent-friendly prompt structure (structured markdown) is excellent — the intent is right
+- The agent-friendly prompt structure (structured markdown) — the intent is excellent
 - `createDynamicClient()` API is clean and intuitive
-- Extension pattern `addEvmExtension(client)` is simple
-- Package mapping table is clear
-- TypeScript declaration files in `node_modules` are well-typed once you find them
+- Extension pattern `addEvmExtension(client)` / `addWaasEvmExtension(client)` is simple
+- Package mapping table is clear and accurate
+- TypeScript declaration files are well-typed once discovered
+- `sendEmailOTP()` / `verifyOTP()` flow works correctly once the right parameter names are used
 
 ---
 
@@ -129,18 +150,19 @@ All of these required reading TypeScript declaration files inside `node_modules`
 
 | Area | Score | Notes |
 |---|---|---|
-| Prerequisites clarity | 3/10 | Missing bundler requirement |
+| Prerequisites clarity | 3/10 | Missing bundler, no env var guidance |
 | Installation guidance | 8/10 | Clear and correct |
-| Post-auth patterns | 1/10 | Entirely absent from docs |
-| Event/state API | 0/10 | Wrong API assumed, correct API undocumented |
-| Error recovery | 1/10 | No guidance when things go wrong |
-| **Overall** | **2.6/10** | Installable but not usable from docs alone |
+| Post-auth patterns | 1/10 | Entirely absent |
+| Event/state API | 1/10 | Wrong API assumed; correct API undiscovered without source diving |
+| Embedded wallet specifics | 0/10 | Async creation undocumented; no modal disclosure |
+| Error recovery | 1/10 | No guidance; parameter name mismatch causes API error |
+| **Overall** | **2.3/10** | Installable but not usable from docs alone |
 
 ---
 
 ## Files
 
 - `index.html` — minimal HTML shell
-- `main.js` — working vanilla JS app using correct SDK APIs
+- `main.js` — working vanilla JS app with embedded wallet + email OTP
 - `.env.example` — environment variable template
 - `FINDINGS.md` — this document
