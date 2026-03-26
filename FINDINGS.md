@@ -135,6 +135,80 @@ onEvent({ event: "walletAccountsChanged", listener: ({ walletAccounts }) => {
 
 ---
 
+---
+
+## Assumptions Made by the Agent
+
+These are cases where the agent made a judgment call instead of asking the user — either because the docs gave no guidance, or because the correct answer was not discoverable without trying.
+
+| # | Assumption | Why it was made | Was it correct? |
+|---|---|---|---|
+| 1 | **Use Vite as the bundler** | Docs say "JavaScript-compatible environment" — no bundler mentioned | ✅ Worked |
+| 2 | **Use npm as the package manager** | No recommendation given; npm is universal default | ✅ Worked |
+| 3 | **Start with EVM chain** | 7 chains listed with no guidance on which to start with | ✅ Correct for most developers |
+| 4 | **`client.on()` exists for event listening** | Standard EventEmitter pattern; no docs on correct API | ❌ Crashed — `onEvent()` is correct |
+| 5 | **`client.ui.auth.show()` opens the auth modal** | Inferred from React SDK patterns; `client.ui` namespace seemed logical | ❌ Crashed — `client.ui` doesn't exist in vanilla JS |
+| 6 | **`userChanged` is the correct event name for auth state** | Discovered by reading TypeScript `.d.ts` files in `node_modules` | ✅ Correct |
+| 7 | **`verifyOTP({ otpVerification, otp })` is the correct call** | Followed the docs example exactly | ❌ Failed — correct param is `verificationToken` |
+| 8 | **Wallet address is available immediately after `userChanged`** | No documentation on async wallet creation | ❌ Wrong — wallet creation is async and manual |
+| 9 | **`walletAccountsChanged` would re-render with the address** | Correct event discovered via TypeScript types | ⚠️ Partially — wallet still empty because creation wasn't triggered |
+| 10 | **Embedded wallet is created automatically after auth** | Flutter docs say this explicitly; no JS equivalent clarification | ❌ Wrong — must call `createWaasWalletAccounts()` explicitly |
+
+**Summary:** 4 out of 10 assumptions were wrong, and all 4 led to crashes or broken UI. Every incorrect assumption stemmed from a documentation gap, not an unreasonable inference.
+
+---
+
+## Recommendations
+
+Prioritised by impact. The 🔴 items would each have unblocked the agent without human intervention.
+
+### 🔴 P0 — Fix the docs bug first
+**OBS-12: `verifyOTP` parameter mismatch** — The code example in the docs is wrong. It shows `otp` but the function requires `verificationToken`. This is the easiest fix and produces the most confusing error. Update the example immediately.
+
+### 🔴 P0 — Add a "Building your first UI" section to the quickstart
+The quickstart currently ends at SDK installation. Add a minimal but complete continuation covering:
+1. Listening for auth state: `onEvent({ event: "userChanged", listener }, client)`
+2. Creating an embedded wallet: `createWaasWalletAccounts({ chains: missingChains }, client)`
+3. Reading the wallet: `getWalletAccounts(client)`
+4. Logging out: `logout(client)`
+
+This single addition would have resolved OBS-02, OBS-13, and OBS-15.
+
+### 🔴 P0 — Disclose that vanilla JS has no built-in modal
+Add a clear callout at the top of the vanilla JS quickstart:
+> "Unlike the React SDK which provides `<DynamicWidget />`, the JavaScript SDK has no built-in UI. You are responsible for building your own auth and wallet picker interface."
+
+This sets accurate expectations and prevents hours of searching for a modal that doesn't exist.
+
+### 🔴 P0 — Document embedded wallet creation as a required explicit step
+State clearly in the WaaS quickstart:
+> "After authentication, call `createWaasWalletAccounts()` to generate the user's embedded wallet. This does not happen automatically."
+
+Include the code snippet. This is the single most surprising behaviour in the SDK.
+
+### 🟡 P1 — Add prerequisites to the quickstart
+Current: "a JavaScript-compatible environment"
+Should be:
+- A module bundler (Vite recommended — include scaffold command)
+- Embedded wallets enabled in the Dynamic dashboard
+- Email auth enabled in the Dynamic dashboard
+- `VITE_` prefix required for env vars when using Vite
+
+### 🟡 P1 — Link the Events section from the quickstart
+`onEvent` docs exist but live in an isolated sidebar section. Add a link and one-line example to the quickstart so agents can discover the event API without source-diving.
+
+### 🟡 P1 — Add a "recommended for most developers" default to each choice
+Chain selection, extension type, and package manager all present options with zero guidance. For each, add a callout like:
+> "New to Dynamic? We recommend EVM + `addWaasEvmExtension` + npm to get started."
+
+### 🟠 P2 — Add an end-to-end vanilla JS example to the docs
+The React SDK has complete working examples throughout. The JS SDK docs are reference-only. A single working example app (email OTP → embedded wallet → dashboard) that developers can clone and run would reduce integration time dramatically.
+
+### 🟠 P2 — Acknowledge the npm audit warnings
+9 high-severity vulnerabilities appear on install. Add a known issues note so developers don't stop at this step unnecessarily.
+
+---
+
 ## What Worked Well
 
 - The agent-friendly prompt structure (structured markdown) — the intent is excellent
