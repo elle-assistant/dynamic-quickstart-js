@@ -176,7 +176,7 @@ function renderOTPStep(email, errorMsg = "") {
     verifyBtn.disabled = true;
     verifyBtn.textContent = "Verifying...";
     try {
-      await verifyOTP({ otpVerification, otp }, client);
+      await verifyOTP({ otpVerification, verificationToken: otp }, client);
       // userChanged event fires → renderDashboard()
     } catch (err) {
       console.error(err);
