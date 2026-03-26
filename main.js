@@ -4,12 +4,12 @@ import {
   isSignedIn,
   logout,
   getWalletAccounts,
-  getAvailableWalletProvidersData,
-  connectWithWalletProvider,
-  verifyWalletAccount,
+  sendEmailOTP,
+  verifyOTP,
 } from "@dynamic-labs-sdk/client";
-import { addEvmExtension } from "@dynamic-labs-sdk/evm";
+import { addWaasEvmExtension } from "@dynamic-labs-sdk/evm/waas";
 
+// ─── Client ───────────────────────────────────────────────────────────────────
 const ENV_ID = import.meta.env.VITE_DYNAMIC_ENV_ID;
 
 if (!ENV_ID) {
@@ -25,7 +25,7 @@ const client = createDynamicClient({
   metadata: { name: "Dynamic Quickstart JS SDK", url: window.location.origin },
 });
 
-addEvmExtension(client);
+addWaasEvmExtension(client);
 
 // ─── Styles ──────────────────────────────────────────────────────────────────
 const css = `
@@ -35,55 +35,77 @@ const css = `
     background: #0f0f0f; color: #f0f0f0;
     min-height: 100vh; display: flex; align-items: center; justify-content: center;
   }
-  #app { display: flex; flex-direction: column; align-items: center; gap: 24px; padding: 24px; width: 100%; }
-  h1 { font-size: 1.5rem; font-weight: 600; color: #fff; letter-spacing: -0.02em; }
-  .subtitle { color: #888; font-size: 0.9rem; }
-
-  /* Wallet picker */
-  .wallet-list { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 380px; }
-  .wallet-btn {
-    display: flex; align-items: center; gap: 14px;
-    background: #1a1a1a; border: 1px solid #2a2a2a; border-radius: 12px;
-    padding: 14px 16px; cursor: pointer; color: #e0e0e0;
-    font-size: 0.95rem; font-weight: 500; text-align: left;
-    transition: background 0.15s, border-color 0.15s;
+  #app {
+    display: flex; flex-direction: column; align-items: center;
+    gap: 20px; padding: 24px; width: 100%; max-width: 400px;
   }
-  .wallet-btn:hover { background: #222; border-color: #444; }
-  .wallet-btn img { width: 28px; height: 28px; border-radius: 6px; }
-  .wallet-btn .wallet-name { flex: 1; }
-  .wallet-btn .arrow { color: #555; font-size: 1rem; }
-  .wallet-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  h1 { font-size: 1.5rem; font-weight: 600; color: #fff; letter-spacing: -0.02em; text-align: center; }
+  .subtitle { color: #888; font-size: 0.9rem; text-align: center; }
+
+  /* Form */
+  .form { display: flex; flex-direction: column; gap: 12px; width: 100%; }
+  .input {
+    background: #1a1a1a; border: 1px solid #2a2a2a; border-radius: 10px;
+    color: #f0f0f0; font-size: 0.95rem; padding: 12px 14px; width: 100%;
+    outline: none; transition: border-color 0.15s;
+  }
+  .input:focus { border-color: #5b5bd6; }
+  .input::placeholder { color: #555; }
+  .btn {
+    background: #5b5bd6; color: #fff; border: none; border-radius: 10px;
+    padding: 13px; font-size: 0.95rem; font-weight: 600; cursor: pointer;
+    transition: background 0.2s; width: 100%;
+  }
+  .btn:hover { background: #4747c2; }
+  .btn:disabled { background: #333; color: #666; cursor: not-allowed; }
+  .btn-ghost {
+    background: transparent; border: none; color: #888;
+    font-size: 0.85rem; cursor: pointer; padding: 4px;
+    text-decoration: underline;
+  }
+  .btn-ghost:hover { color: #ccc; }
+
+  /* Status */
+  .status { color: #888; font-size: 0.85rem; text-align: center; }
+  .error { color: #f87171; font-size: 0.85rem; text-align: center; }
+  .hint { color: #666; font-size: 0.8rem; text-align: center; }
 
   /* Dashboard card */
   .card {
     background: #1a1a1a; border: 1px solid #2a2a2a; border-radius: 16px;
-    padding: 24px; width: 100%; max-width: 400px;
+    padding: 24px; width: 100%;
     display: flex; flex-direction: column; gap: 16px;
   }
-  .card-label { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: #666; }
+  .card-label { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: #555; }
+  .card-value { font-size: 0.95rem; color: #e0e0e0; font-weight: 500; }
   .address-row {
     display: flex; align-items: center; justify-content: space-between;
-    background: #111; border: 1px solid #222; border-radius: 8px; padding: 10px 14px;
+    background: #111; border: 1px solid #1e1e1e; border-radius: 8px; padding: 10px 14px;
   }
-  .address { font-family: monospace; font-size: 0.95rem; color: #ddd; }
+  .address { font-family: monospace; font-size: 0.9rem; color: #ddd; }
   .copy-btn {
     background: #252525; border: 1px solid #333; border-radius: 6px;
     color: #aaa; cursor: pointer; padding: 4px 10px; font-size: 0.75rem;
-    transition: all 0.15s;
+    transition: all 0.15s; flex-shrink: 0;
   }
   .copy-btn:hover { background: #333; color: #fff; }
   .network-row { display: flex; align-items: center; gap: 10px; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: #4ade80; flex-shrink: 0; }
   .network-name { font-size: 0.9rem; color: #ccc; font-weight: 500; }
-  .divider { border: none; border-top: 1px solid #222; }
+  .divider { border: none; border-top: 1px solid #1e1e1e; }
   .disconnect-btn {
     background: transparent; border: 1px solid #3a1f1f; border-radius: 8px;
     color: #f87171; cursor: pointer; padding: 10px; font-size: 0.875rem;
     font-weight: 500; transition: background 0.15s; width: 100%;
   }
   .disconnect-btn:hover { background: #1f1010; }
-  .status { color: #888; font-size: 0.85rem; text-align: center; }
-  .error { color: #f87171; font-size: 0.85rem; text-align: center; }
+
+  /* Dynamic logo badge */
+  .powered-by {
+    display: flex; align-items: center; gap: 6px;
+    color: #444; font-size: 0.75rem; margin-top: 4px;
+  }
+  .powered-by span { color: #5b5bd6; font-weight: 600; }
 `;
 const styleEl = document.createElement("style");
 styleEl.textContent = css;
@@ -92,59 +114,100 @@ document.head.appendChild(styleEl);
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 const truncate = (addr) => (addr ? `${addr.slice(0, 6)}...${addr.slice(-4)}` : "—");
 
+// ─── State ───────────────────────────────────────────────────────────────────
+let otpVerification = null;
+
 // ─── Views ───────────────────────────────────────────────────────────────────
-function renderConnect(statusMsg = "") {
-  // OBS-10: No built-in modal in vanilla JS — must build custom wallet picker.
-  // getAvailableWalletProvidersData() returns providers from added extensions.
-  const providers = getAvailableWalletProvidersData(client);
-
-  const walletButtons = providers.map((p) => `
-    <button class="wallet-btn" data-key="${p.key}">
-      ${p.metadata?.iconUrl ? `<img src="${p.metadata.iconUrl}" alt="${p.metadata.displayName}" onerror="this.style.display='none'">` : ''}
-      <span class="wallet-name">${p.metadata?.displayName ?? p.key}</span>
-      <span class="arrow">→</span>
-    </button>
-  `).join("");
-
+function renderEmailStep(errorMsg = "") {
   document.getElementById("app").innerHTML = `
     <h1>Dynamic Quickstart</h1>
-    <p class="subtitle">Choose a wallet to connect</p>
-    ${statusMsg ? `<p class="status">${statusMsg}</p>` : ""}
-    <div class="wallet-list">
-      ${walletButtons.length ? walletButtons : '<p class="status">No wallets available. Is MetaMask installed?</p>'}
+    <p class="subtitle">Sign in or create an account with your email</p>
+    <div class="form">
+      <input class="input" id="email-input" type="email" placeholder="you@example.com" autocomplete="email" />
+      <button class="btn" id="send-btn">Continue</button>
+      ${errorMsg ? `<p class="error">${errorMsg}</p>` : ""}
     </div>
+    <p class="powered-by">Powered by <span>Dynamic</span> embedded wallets</p>
   `;
 
-  document.querySelectorAll(".wallet-btn").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const key = btn.dataset.key;
-      document.querySelectorAll(".wallet-btn").forEach(b => b.disabled = true);
-      btn.textContent = "Connecting...";
-      try {
-        // OBS-11: connectWithWalletProvider returns a walletAccount (connected but not verified)
-        // Must then call verifyWalletAccount to create a Dynamic user session.
-        // This 2-step flow is not mentioned anywhere in the quickstart.
-        const walletAccount = await connectWithWalletProvider({ walletProviderKey: key }, client);
-        await verifyWalletAccount({ walletAccount }, client);
-        // userChanged event will fire and re-render dashboard
-      } catch (err) {
-        console.error("Connection error:", err);
-        renderConnect(`❌ ${err.message ?? "Connection failed"}`);
-      }
-    });
+  const emailInput = document.getElementById("email-input");
+  const sendBtn = document.getElementById("send-btn");
+
+  emailInput.focus();
+  emailInput.addEventListener("keydown", (e) => { if (e.key === "Enter") sendBtn.click(); });
+
+  sendBtn.addEventListener("click", async () => {
+    const email = emailInput.value.trim();
+    if (!email) return;
+    sendBtn.disabled = true;
+    sendBtn.textContent = "Sending...";
+    try {
+      otpVerification = await sendEmailOTP({ email }, client);
+      renderOTPStep(email);
+    } catch (err) {
+      console.error(err);
+      renderEmailStep(err.message ?? "Failed to send code. Please try again.");
+    }
   });
 }
 
-function renderDashboard() {
+function renderOTPStep(email, errorMsg = "") {
+  document.getElementById("app").innerHTML = `
+    <h1>Check your email</h1>
+    <p class="subtitle">We sent a 6-digit code to<br><strong>${email}</strong></p>
+    <div class="form">
+      <input class="input" id="otp-input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="000000" style="letter-spacing: 0.3em; font-size: 1.2rem; text-align: center;" />
+      <button class="btn" id="verify-btn">Verify</button>
+      ${errorMsg ? `<p class="error">${errorMsg}</p>` : ""}
+      <button class="btn-ghost" id="back-btn">← Use a different email</button>
+    </div>
+    <p class="hint">Didn't get it? Check spam or go back and try again.</p>
+  `;
+
+  const otpInput = document.getElementById("otp-input");
+  const verifyBtn = document.getElementById("verify-btn");
+
+  otpInput.focus();
+  otpInput.addEventListener("keydown", (e) => { if (e.key === "Enter") verifyBtn.click(); });
+
+  verifyBtn.addEventListener("click", async () => {
+    const otp = otpInput.value.trim();
+    if (otp.length !== 6) return;
+    verifyBtn.disabled = true;
+    verifyBtn.textContent = "Verifying...";
+    try {
+      await verifyOTP({ otpVerification, otp }, client);
+      // userChanged event fires → renderDashboard()
+    } catch (err) {
+      console.error(err);
+      renderOTPStep(email, err.message ?? "Invalid code. Please try again.");
+    }
+  });
+
+  document.getElementById("back-btn").addEventListener("click", () => {
+    otpVerification = null;
+    renderEmailStep();
+  });
+}
+
+function renderDashboard(user) {
   const wallets = getWalletAccounts(client);
   const wallet = wallets[0];
   const address = wallet?.address ?? "";
-  const network = wallet?.chain ?? "Unknown";
+  const network = wallet?.chain ?? "EVM";
+  const email = user?.email ?? "";
 
   document.getElementById("app").innerHTML = `
     <h1>Dynamic Quickstart</h1>
     <div class="card">
-      <span class="card-label">Connected Wallet</span>
+      ${email ? `
+        <div>
+          <p class="card-label">Account</p>
+          <p class="card-value">${email}</p>
+        </div>
+        <hr class="divider" />
+      ` : ""}
+      <p class="card-label">Embedded Wallet</p>
       <div class="address-row">
         <span class="address">${truncate(address)}</span>
         <button class="copy-btn" id="copy-btn">Copy</button>
@@ -154,8 +217,9 @@ function renderDashboard() {
         <span class="network-name">${network}</span>
       </div>
       <hr class="divider" />
-      <button class="disconnect-btn" id="disconnect-btn">Disconnect</button>
+      <button class="disconnect-btn" id="disconnect-btn">Sign Out</button>
     </div>
+    <p class="powered-by">Powered by <span>Dynamic</span> embedded wallets</p>
   `;
 
   document.getElementById("copy-btn").addEventListener("click", () => {
@@ -173,13 +237,15 @@ function renderDashboard() {
 
 // ─── Auth State ───────────────────────────────────────────────────────────────
 onEvent({ event: "userChanged", listener: ({ user }) => {
-  if (user) renderDashboard();
-  else renderConnect();
+  if (user) renderDashboard(user);
+  else renderEmailStep();
 }}, client);
 
 // ─── Boot ─────────────────────────────────────────────────────────────────────
 if (isSignedIn(client)) {
-  renderDashboard();
+  const wallets = getWalletAccounts(client);
+  // user object from client state
+  renderDashboard(client.user ?? {});
 } else {
-  renderConnect();
+  renderEmailStep();
 }
