@@ -241,10 +241,13 @@ onEvent({ event: "userChanged", listener: ({ user }) => {
   else renderEmailStep();
 }}, client);
 
+// Re-render dashboard when embedded wallet finishes being created
+onEvent({ event: "walletAccountsChanged", listener: () => {
+  if (isSignedIn(client)) renderDashboard(client.user ?? {});
+}}, client);
+
 // ─── Boot ─────────────────────────────────────────────────────────────────────
 if (isSignedIn(client)) {
-  const wallets = getWalletAccounts(client);
-  // user object from client state
   renderDashboard(client.user ?? {});
 } else {
   renderEmailStep();
