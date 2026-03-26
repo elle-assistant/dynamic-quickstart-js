@@ -8,6 +8,10 @@ import {
   verifyOTP,
 } from "@dynamic-labs-sdk/client";
 import { addWaasEvmExtension } from "@dynamic-labs-sdk/evm/waas";
+import {
+  createWaasWalletAccounts,
+  getChainsMissingWaasWalletAccounts,
+} from "@dynamic-labs-sdk/client/waas";
 
 // ─── Client ───────────────────────────────────────────────────────────────────
 const ENV_ID = import.meta.env.VITE_DYNAMIC_ENV_ID;
@@ -177,6 +181,11 @@ function renderOTPStep(email, errorMsg = "") {
     verifyBtn.textContent = "Verifying...";
     try {
       await verifyOTP({ otpVerification, verificationToken: otp }, client);
+      // Create embedded wallet if missing (not automatic — must call explicitly)
+      const missingChains = getChainsMissingWaasWalletAccounts(client);
+      if (missingChains.length > 0) {
+        await createWaasWalletAccounts({ chains: missingChains }, client);
+      }
       // userChanged event fires → renderDashboard()
     } catch (err) {
       console.error(err);
