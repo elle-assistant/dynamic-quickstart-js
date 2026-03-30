@@ -23,6 +23,7 @@ Uncaught TypeError: client.on is not a function
 ```
 **Correct API:** Standalone imported functions — `onEvent({ event, listener }, client)` from `@dynamic-labs-sdk/client`.  
 **Impact:** Hard blocker. Any agent building post-auth UI hits this crash.  
+**Docs:** [onEvent reference](https://www.dynamic.xyz/docs/javascript/reference/client/on-event)  
 **Fix:** Add `onEvent` example to the quickstart, explicitly note that `client.on()` does not exist.
 
 ---
@@ -36,6 +37,7 @@ Uncaught TypeError: client.on is not a function
 - What the user/wallet object looks like after connection
 
 **Impact:** Hard blocker. The quickstart teaches how to install the SDK, not how to use it.  
+**Docs:** [JS Quickstart](https://www.dynamic.xyz/docs/javascript/reference/quickstart) · [User & Session Management](https://www.dynamic.xyz/docs/javascript/user-session-management)  
 **Fix:** Add a "What to do after connecting" section with working vanilla JS examples.
 
 ---
@@ -43,6 +45,7 @@ Uncaught TypeError: client.on is not a function
 ### 🔴 OBS-03 — Build tool requirement absent from prerequisites
 **What happened:** Prerequisites state "a JavaScript-compatible environment." The SDK uses ES modules and cannot run without a bundler. Opening `index.html` directly in a browser produces no output and no error.  
 **Impact:** Silent failure for any agent scaffolding a plain HTML file.  
+**Docs:** [JS Quickstart](https://www.dynamic.xyz/docs/javascript/reference/quickstart)  
 **Fix:** Add "requires a module bundler (e.g. Vite)" to prerequisites. Provide a scaffold command.
 
 ---
@@ -56,6 +59,7 @@ Uncaught TypeError: client.on is not a function
 
 None of this is mentioned in the quickstart. The difference between React and vanilla JS is not called out anywhere.  
 **Impact:** Hard blocker for anyone building a connect flow without realizing they need to build the entire UI themselves.  
+**Docs:** [Authenticate with External Wallets](https://www.dynamic.xyz/docs/javascript/authentication-methods/external-wallets) · [DynamicWidget (React only)](https://www.dynamic.xyz/docs/react/reference/components/dynamicwidget)  
 **Fix:** Add a prominent callout: "Unlike the React SDK, vanilla JS has no built-in modal. You must build your own wallet picker UI."
 
 ---
@@ -73,6 +77,7 @@ Calling with `otp` results in:
 request/body must have required property 'verificationToken'
 ```
 **Impact:** Hard blocker — the code example in docs produces a runtime API error.  
+**Docs:** [Authenticate with Email](https://www.dynamic.xyz/docs/javascript/authentication-methods/email)  
 **Fix:** Update docs example to use `verificationToken`. This is a direct docs bug.
 
 ---
@@ -84,6 +89,7 @@ request/body must have required property 'verificationToken'
 - `userChanged` fires before the wallet is ready
 
 **Impact:** Hard blocker — an agent renders the dashboard immediately after auth and shows an empty/broken address field with no explanation.  
+**Docs:** [Creating WaaS Wallet Accounts](https://www.dynamic.xyz/docs/javascript/reference/waas/creating-waas-wallet-accounts) · [onEvent reference](https://www.dynamic.xyz/docs/javascript/reference/client/on-event)  
 **Fix:** Document that embedded wallet creation is async. Add example:
 ```js
 onEvent({ event: "walletAccountsChanged", listener: ({ walletAccounts }) => {
@@ -95,42 +101,49 @@ onEvent({ event: "walletAccountsChanged", listener: ({ walletAccounts }) => {
 
 ### 🟡 OBS-04 — `VITE_` env var prefix not mentioned
 **What happened:** Vite only exposes env vars prefixed with `VITE_` to the browser. Not mentioned in docs.  
+**Docs:** [JS Quickstart](https://www.dynamic.xyz/docs/javascript/reference/quickstart)  
 **Fix:** Add bundler-specific env var note with `VITE_DYNAMIC_ENV_ID` as the Vite example.
 
 ---
 
 ### 🟡 OBS-05 — No "start here" chain recommendation
 **What happened:** 7 chains listed equally. EVM is the obvious default but docs don't say so.  
+**Docs:** [Adding Extensions](https://www.dynamic.xyz/docs/javascript/reference/adding-extensions)  
 **Fix:** Add a "New to Dynamic? Start with EVM" callout.
 
 ---
 
 ### 🟡 OBS-06 — No package manager recommendation
 **What happened:** npm/yarn/pnpm/bun listed equally with no guidance.  
+**Docs:** [JS Quickstart](https://www.dynamic.xyz/docs/javascript/reference/quickstart)  
 **Fix:** Recommend npm as default.
 
 ---
 
 ### 🟡 OBS-07 — Extension timing ambiguity
 **What happened:** "Extensions must be added after creating the client" — but no clarity on whether before/after async init.  
+**Docs:** [Adding Extensions](https://www.dynamic.xyz/docs/javascript/reference/adding-extensions) · [Initializing the Dynamic Client](https://www.dynamic.xyz/docs/javascript/reference/client/initialize-dynamic-client)  
 **Fix:** Clarify: "Call immediately after `createDynamicClient()`, before any other SDK calls."
 
 ---
 
 ### 🟡 OBS-11 — `onEvent` docs exist but are not linked from the quickstart
 **What happened:** An "Events" section with `onEvent`/`offEvent` docs exists in the sidebar — but the quickstart has no link or mention of it. An agent following only the quickstart has no way to discover it.  
+**Docs:** [onEvent reference](https://www.dynamic.xyz/docs/javascript/reference/client/on-event) · [offEvent reference](https://www.dynamic.xyz/docs/javascript/reference/client/off-event)  
 **Fix:** Link to the Events section from the quickstart. Ideally include a minimal `onEvent` example inline.
 
 ---
 
 ### 🟠 OBS-08 — 9 high-severity npm audit warnings, no acknowledged fix
 **What happened:** All from `axios` in nested `@dynamic-labs-wallet/*` dependencies. `npm audit fix` cannot resolve them.  
+**Docs:** [Troubleshooting](https://www.dynamic.xyz/docs/overview/troubleshooting/general)  
 **Fix:** Acknowledge in docs that these exist, are non-exploitable in browser contexts, and are tracked.
 
 ---
 
 ### 🟠 OBS-09 — 916 kB JS bundle flagged by Vite
 **What happened:** Vite flags anything over 500 kB. Full EVM extension ~917 kB.  
+**Docs:** [Adding EVM Extensions](https://www.dynamic.xyz/docs/javascript/reference/evm/adding-evm-extensions)  
 **Fix:** Document expected bundle size. Note that `addWaasEvmExtension` produces a smaller bundle for embedded-only use cases.
 
 ---
@@ -163,7 +176,8 @@ These are cases where the agent made a judgment call instead of asking the user 
 Prioritised by impact. The 🔴 items would each have unblocked the agent without human intervention.
 
 ### 🔴 P0 — Fix the docs bug first
-**OBS-12: `verifyOTP` parameter mismatch** — The code example in the docs is wrong. It shows `otp` but the function requires `verificationToken`. This is the easiest fix and produces the most confusing error. Update the example immediately.
+**OBS-12: `verifyOTP` parameter mismatch** — The code example in the docs is wrong. It shows `otp` but the function requires `verificationToken`. This is the easiest fix and produces the most confusing error. Update the example immediately.  
+→ [Authenticate with Email](https://www.dynamic.xyz/docs/javascript/authentication-methods/email)
 
 ### 🔴 P0 — Add a "Building your first UI" section to the quickstart
 The quickstart currently ends at SDK installation. Add a minimal but complete continuation covering:
@@ -172,19 +186,22 @@ The quickstart currently ends at SDK installation. Add a minimal but complete co
 3. Reading the wallet: `getWalletAccounts(client)`
 4. Logging out: `logout(client)`
 
-This single addition would have resolved OBS-02, OBS-13, and OBS-15.
+This single addition would have resolved OBS-02, OBS-13, and OBS-15.  
+→ [JS Quickstart](https://www.dynamic.xyz/docs/javascript/reference/quickstart) · [onEvent](https://www.dynamic.xyz/docs/javascript/reference/client/on-event) · [Creating WaaS Wallet Accounts](https://www.dynamic.xyz/docs/javascript/reference/waas/creating-waas-wallet-accounts)
 
 ### 🔴 P0 — Disclose that vanilla JS has no built-in modal
 Add a clear callout at the top of the vanilla JS quickstart:
 > "Unlike the React SDK which provides `<DynamicWidget />`, the JavaScript SDK has no built-in UI. You are responsible for building your own auth and wallet picker interface."
 
-This sets accurate expectations and prevents hours of searching for a modal that doesn't exist.
+This sets accurate expectations and prevents hours of searching for a modal that doesn't exist.  
+→ [DynamicWidget (React)](https://www.dynamic.xyz/docs/react/reference/components/dynamicwidget) · [Authenticate with External Wallets (JS)](https://www.dynamic.xyz/docs/javascript/authentication-methods/external-wallets)
 
 ### 🔴 P0 — Document embedded wallet creation as a required explicit step
 State clearly in the WaaS quickstart:
 > "After authentication, call `createWaasWalletAccounts()` to generate the user's embedded wallet. This does not happen automatically."
 
-Include the code snippet. This is the single most surprising behaviour in the SDK.
+Include the code snippet. This is the single most surprising behaviour in the SDK.  
+→ [Creating WaaS Wallet Accounts](https://www.dynamic.xyz/docs/javascript/reference/waas/creating-waas-wallet-accounts) · [Checking if WaaS is Enabled](https://www.dynamic.xyz/docs/javascript/reference/waas/checking-if-waas-is-enabled)
 
 ### 🟡 P1 — Add prerequisites to the quickstart
 Current: "a JavaScript-compatible environment"
